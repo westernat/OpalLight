@@ -2,6 +2,7 @@ package org.mesdag.opallight.impl;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import net.minecraft.advancements.critereon.StatePropertiesPredicate;
@@ -11,6 +12,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
@@ -25,6 +27,10 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
 public class OpalDataProvider implements DataProvider {
+    /// 命名分区的编码格式与 `LightDataLoader` 读取时一致：`id → DynamicLightDefinition`。
+    private static final Codec<Map<ResourceLocation, DynamicLightDefinition>> NAMED_SOURCE_CODEC =
+            Codec.unboundedMap(ResourceLocation.CODEC, DynamicLightDefinition.CODEC);
+
     private final PackOutput output;
     private final CompletableFuture<HolderLookup.Provider> registries;
     private final String modid;
@@ -33,6 +39,9 @@ public class OpalDataProvider implements DataProvider {
     private final Map<EntityType<?>, List<DynamicLightDefinition>> entities = new Reference2ObjectOpenHashMap<>();
     private final Map<TagKey<Item>, List<DynamicLightDefinition>> itemTags = new HashMap<>();
     private final Map<TagKey<EntityType<?>>, List<DynamicLightDefinition>> entityTags = new HashMap<>();
+    /// 命名分区（`effects` / `particles` / `attachments` …），与 [LightDataLoader#registerNamedSection]
+    /// 注册的分类同名。分区名 → (光源 id → 定义)。
+    private final Map<String, Map<ResourceLocation, DynamicLightDefinition>> namedSections = new TreeMap<>();
 
     public OpalDataProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> registries, String modid) {
         this.output = output;
@@ -89,6 +98,22 @@ public class OpalDataProvider implements DataProvider {
         entityTags.computeIfAbsent(tag, unused -> new ArrayList<>()).add(definition);
     }
 
+    /// 登记定义在**命名分区**里的光源（例如 `effects`、`particles`、`attachments`）。
+    ///
+    /// 命名分区不挂在方块/物品/实体上，而是由使用方按 id 主动查询
+    /// （[LightDataLoader#getNamedSource]），所以同一次采集里出现多个光源时不会互相覆盖。
+    /// `section` 必须与 [LightDataLoader#registerNamedSection] 注册的分类一致。
+    public void addNamed(String section, ResourceLocation id, DynamicLightDefinition definition) {
+        if (section == null || section.isBlank() || section.equals("blocks") || section.equals("items") || section.equals("entities")) {
+            throw new IllegalArgumentException("Invalid named light section: " + section);
+        }
+        namedSections.computeIfAbsent(section, unused -> new TreeMap<>()).put(id, definition);
+    }
+
+    public void addNamed(String section, ResourceLocation id, OpalColor color, int lightLevel) {
+        addNamed(section, id, new DynamicLightDefinition(color, lightLevel));
+    }
+
     @Override
     public CompletableFuture<?> run(CachedOutput cachedOutput) {
         gather();
@@ -113,13 +138,16 @@ public class OpalDataProvider implements DataProvider {
 
     private JsonElement encodeDefinitions() {
         var blocks = LightDataLoader.CODEC.encodeStart(JsonOps.INSTANCE, map).result().orElseThrow();
-        if (items.isEmpty() && entities.isEmpty() && itemTags.isEmpty() && entityTags.isEmpty()) return blocks;
+        boolean named = !namedSections.isEmpty();
+        if (items.isEmpty() && entities.isEmpty() && itemTags.isEmpty() && entityTags.isEmpty() && !named) return blocks;
         JsonObject json = new JsonObject();
         if (!map.isEmpty()) json.add("blocks", blocks);
         if (!items.isEmpty() || !itemTags.isEmpty())
             json.add("items", LightDataLoader.ITEM_RULE_CODEC.encodeStart(JsonOps.INSTANCE, rules(BuiltInRegistries.ITEM, items, itemTags)).result().orElseThrow());
         if (!entities.isEmpty() || !entityTags.isEmpty())
             json.add("entities", LightDataLoader.ENTITY_RULE_CODEC.encodeStart(JsonOps.INSTANCE, rules(BuiltInRegistries.ENTITY_TYPE, entities, entityTags)).result().orElseThrow());
+        namedSections.forEach((section, definitions) ->
+                json.add(section, NAMED_SOURCE_CODEC.encodeStart(JsonOps.INSTANCE, definitions).result().orElseThrow()));
         return json;
     }
 }
