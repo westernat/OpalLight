@@ -31,14 +31,8 @@ import org.jetbrains.annotations.Nullable;
 import org.mesdag.opallight.OpalLight;
 import org.mesdag.opallight.light.color.OpalColor;
 
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.TreeMap;
 import java.util.function.Function;
 
 public final class LightDataLoader extends SimpleJsonResourceReloadListener {
@@ -210,8 +204,8 @@ public final class LightDataLoader extends SimpleJsonResourceReloadListener {
     }
 
     private static <T> void readRules(ResourceLocation id, String section, @Nullable JsonElement json, DynamicOps<JsonElement> ops,
-                                       Codec<Map<String, List<DynamicLightDefinition>>> codec, Registry<T> registry,
-                                       Map<T, List<DynamicLightDefinition>> direct, Map<TagKey<T>, List<DynamicLightDefinition>> tags) {
+                                      Codec<Map<String, List<DynamicLightDefinition>>> codec, Registry<T> registry,
+                                      Map<T, List<DynamicLightDefinition>> direct, Map<TagKey<T>, List<DynamicLightDefinition>> tags) {
         Map<String, List<DynamicLightDefinition>> rules = new LinkedHashMap<>();
         readSection(id, section, json, ops, codec, rules);
         for (var entry : rules.entrySet()) {
@@ -231,12 +225,12 @@ public final class LightDataLoader extends SimpleJsonResourceReloadListener {
 
     public record CyclePattern(List<OpalColor> colors, int periodTicks, int updateIntervalTicks) {
         public static final List<OpalColor> DEFAULT_COLORS = List.of(
-            OpalColor.of(0xFF0000), OpalColor.of(0xFFFF00), OpalColor.of(0x00FF00),
-            OpalColor.of(0x00FFFF), OpalColor.of(0x0000FF), OpalColor.of(0xFF00FF));
+                OpalColor.of(0xFF0000), OpalColor.of(0xFFFF00), OpalColor.of(0x00FF00),
+                OpalColor.of(0x00FFFF), OpalColor.of(0x0000FF), OpalColor.of(0xFF00FF));
         public static final Codec<CyclePattern> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            Codec.list(OpalColor.CODEC, 2, 16).optionalFieldOf("colors", DEFAULT_COLORS).forGetter(CyclePattern::colors),
-            Codec.intRange(20, 1200).optionalFieldOf("period_ticks", 120).forGetter(CyclePattern::periodTicks),
-            Codec.intRange(1, 20).optionalFieldOf("update_interval_ticks", 2).forGetter(CyclePattern::updateIntervalTicks)
+                Codec.list(OpalColor.CODEC, 2, 16).optionalFieldOf("colors", DEFAULT_COLORS).forGetter(CyclePattern::colors),
+                Codec.intRange(20, 1200).optionalFieldOf("period_ticks", 120).forGetter(CyclePattern::periodTicks),
+                Codec.intRange(1, 20).optionalFieldOf("update_interval_ticks", 2).forGetter(CyclePattern::updateIntervalTicks)
         ).apply(instance, CyclePattern::new));
 
         public CyclePattern {
@@ -251,22 +245,22 @@ public final class LightDataLoader extends SimpleJsonResourceReloadListener {
     public record OpalData(OpalColor color, Optional<StatePropertiesPredicate> statePredicate,
                            Optional<CyclePattern> cycle) {
         private static final Codec<Raw> RAW_CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            OpalColor.CODEC.optionalFieldOf("color").forGetter(Raw::color),
-            StatePropertiesPredicate.CODEC.lenientOptionalFieldOf("state").forGetter(Raw::statePredicate),
-            CyclePattern.CODEC.optionalFieldOf("cycle").forGetter(Raw::cycle)
+                OpalColor.CODEC.optionalFieldOf("color").forGetter(Raw::color),
+                StatePropertiesPredicate.CODEC.lenientOptionalFieldOf("state").forGetter(Raw::statePredicate),
+                CyclePattern.CODEC.optionalFieldOf("cycle").forGetter(Raw::cycle)
         ).apply(instance, Raw::new));
         public static final Codec<OpalData> DIRECT_CODEC = RAW_CODEC.comapFlatMap(raw -> {
             if (raw.color().isPresent() == raw.cycle().isPresent()) {
                 return DataResult.error(() -> "Exactly one of 'color' or 'cycle' is required");
             }
             return DataResult.success(new OpalData(raw.color().orElseGet(() -> OpalColor.of(1.0F, 1.0F, 1.0F)),
-                raw.statePredicate(), raw.cycle()));
+                    raw.statePredicate(), raw.cycle()));
         }, data -> new Raw(data.cycle().isPresent() ? Optional.empty() : Optional.of(data.color()),
-            data.statePredicate(), data.cycle()));
+                data.statePredicate(), data.cycle()));
         public static final Codec<OpalData> CODEC = Codec.either(DIRECT_CODEC, OpalColor.CODEC).xmap(
                 either -> either.map(Function.identity(), color -> new OpalData(color, Optional.empty())),
-            data -> data.statePredicate.isEmpty() && data.cycle.isEmpty()
-                ? Either.right(data.color) : Either.left(data)
+                data -> data.statePredicate.isEmpty() && data.cycle.isEmpty()
+                        ? Either.right(data.color) : Either.left(data)
         );
 
         public OpalData(OpalColor color, Optional<StatePropertiesPredicate> statePredicate) {
@@ -309,14 +303,14 @@ public final class LightDataLoader extends SimpleJsonResourceReloadListener {
             this.dataByEntity = dataByEntity;
         }
 
-        public Map<TagKey<Item>, List<DynamicLightDefinition>> getItemTags() { return itemTags; }
+        public Map<TagKey<Item>, List<DynamicLightDefinition>> getItemTags() {return itemTags;}
 
-        public Map<TagKey<EntityType<?>>, List<DynamicLightDefinition>> getEntityTags() { return entityTags; }
+        public Map<TagKey<EntityType<?>>, List<DynamicLightDefinition>> getEntityTags() {return entityTags;}
 
-        public Map<Block, List<OpalData>> getDataByBlock() { return dataByBlock; }
+        public Map<Block, List<OpalData>> getDataByBlock() {return dataByBlock;}
 
-        public Map<Item, List<DynamicLightDefinition>> getDataByItem() { return dataByItem; }
+        public Map<Item, List<DynamicLightDefinition>> getDataByItem() {return dataByItem;}
 
-        public Map<EntityType<?>, List<DynamicLightDefinition>> getDataByEntity() { return dataByEntity; }
+        public Map<EntityType<?>, List<DynamicLightDefinition>> getDataByEntity() {return dataByEntity;}
     }
 }

@@ -19,8 +19,8 @@ public final class ColoredLightBufferSource implements MultiBufferSource {
     private static final Set<RenderType> UNLIT_BEAMS = Set.of(
             RenderType.beaconBeam(BeaconRenderer.BEAM_LOCATION, false),
             RenderType.beaconBeam(BeaconRenderer.BEAM_LOCATION, true),
-            RenderType.beaconBeam(ResourceLocation.tryParse("minecraft:textures/entity/end_gateway_beam.png"), false),
-            RenderType.beaconBeam(ResourceLocation.tryParse("minecraft:textures/entity/end_gateway_beam.png"), true));
+            RenderType.beaconBeam(ResourceLocation.withDefaultNamespace("textures/entity/end_gateway_beam.png"), false),
+            RenderType.beaconBeam(ResourceLocation.withDefaultNamespace("textures/entity/end_gateway_beam.png"), true));
 
     private final MultiBufferSource delegate;
     private final @Nullable Vec3 cameraPos;
@@ -85,8 +85,8 @@ public final class ColoredLightBufferSource implements MultiBufferSource {
 
         private ColoredVertexConsumer(VertexConsumer output, @Nullable Vec3 cameraPos, long fixedColor, LightColorCache colors) {
             this(output, cameraPos, fixedColor,
-                    LightBrightness.skyBrightness(Minecraft.getInstance() == null ? null : Minecraft.getInstance().level),
-                    LightBrightness.ambientLight(Minecraft.getInstance() == null ? null : Minecraft.getInstance().level), colors);
+                    LightBrightness.skyBrightness(Minecraft.getInstance().level),
+                    LightBrightness.ambientLight(Minecraft.getInstance().level), colors);
         }
 
         private ColoredVertexConsumer(VertexConsumer output, @Nullable Vec3 cameraPos, long fixedColor,
